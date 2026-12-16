@@ -95,9 +95,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def valid_origin(self):
         origin = urlsplit(self.headers.get("Origin", ""))
+        host = self.headers.get("X-Forwarded-Host", self.headers.get("Host", "")) if PUBLIC_MODE else self.headers.get("Host", "")
         return (
             origin.scheme == ("https" if PUBLIC_MODE else "http")
-            and origin.netloc == self.headers.get("Host")
+            and origin.netloc == host
             and not origin.path and not origin.query and not origin.fragment
         )
 
