@@ -119,16 +119,46 @@ byId("analyze").onclick = async () => {
   byId("file").disabled = true;
   button.textContent = "正在分析…";
   byId("status").textContent = "";
+  byId("result").hidden = true;
+  byId("empty").hidden = false;
+  byId("empty").textContent = "正在分析，请稍候。";
+  const controller = new AbortController();
+  let timeoutId;
   try {
-    const encoded = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result.split(",")[1]);
-      reader.onerror = () => reject(new Error("无法读取图片。"));
-      reader.readAsDataURL(file);
+    const timeout = new Promise((resolve, reject) => {
+      timeoutId = setTimeout(() => {
+        reject(new Error("识别等待超过 100 秒，请检查网络或稍后重试。原请求可能仍在处理，重试可能产生额外用量。"));
+        controller.abort();
+      }, 100000);
     });
-    const response = await fetch("/analyze", {method: "POST", headers: {"Content-Type": "application/json", "X-Requested-With": "vision-app"}, body: JSON.stringify({image: encoded})});
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "分析失败，请重试。");
+    const request = (async () => {
+      const encoded = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = () => reject(new Error("无法读取图片，请重新选择后重试。"));
+        reader.readAsDataURL(file);
+      });
+      if (controller.signal.aborted) throw new Error("识别已超时。");
+      let response;
+      try {
+        response = await fetch("/analyze", {method: "POST", headers: {"Content-Type": "application/json", "X-Requested-With": "vision-app"}, body: JSON.stringify({image: encoded}), signal: controller.signal});
+      } catch (error) {
+        if (controller.signal.aborted) throw error;
+        throw new Error("无法连接识别服务，请检查网络后重试。");
+      }
+      let result;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error("识别服务返回了无法读取的数据，请稍后重试。");
+      }
+      if (!response.ok) throw new Error(typeof result?.error === "string" ? result.error : "识别服务暂时不可用，请稍后重试。");
+      if (!result || typeof result.category !== "string" || typeof result.summary !== "string" || typeof result.filename !== "string" || !Array.isArray(result.tags) || !result.tags.every(tag => typeof tag === "string")) {
+        throw new Error("识别结果不完整，请稍后重试。");
+      }
+      return result;
+    })();
+    const result = await Promise.race([request, timeout]);
     const extension = file.name.match(/\.(jpe?g|png|webp|gif)$/i)?.[0] || "";
     byId("category").textContent = result.category;
     byId("summary").textContent = result.summary;
@@ -143,8 +173,10 @@ byId("analyze").onclick = async () => {
     byId("empty").hidden = true;
     byId("result").hidden = false;
   } catch (error) {
-    byId("status").textContent = error.message || "连接失败，请检查本地服务。";
+    byId("status").textContent = error.message || "识别失败，请稍后重试。";
   } finally {
+    clearTimeout(timeoutId);
+    byId("empty").textContent = "选择图片后，点击“开始分析”";
     byId("file").disabled = false;
     button.disabled = !selected;
     button.textContent = "开始分析";
