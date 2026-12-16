@@ -36,7 +36,10 @@
     .tags { display: flex; flex-wrap: wrap; gap: 8px; }
     .tag { border-radius: 20px; background: #e8f3eb; color: #2d674d; padding: 4px 11px; font-size: 14px; overflow-wrap: anywhere; }
     .name { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .name input { width: 100%; min-width: 0; border: 1px solid #adc7b6; border-radius: 9px; padding: 9px 10px; color: #183b36; background: #fff; font: inherit; user-select: text; -webkit-user-select: text; }
+    .name input:focus { outline: 2px solid #397a5c; outline-offset: 2px; }
     .copy { background: #e6f1e9; color: #246348; padding: 7px 12px; font-size: 14px; flex-shrink: 0; }
+    .copy-help { margin: 8px 0 0; color: #587269; font-size: 14px; }
     #status { color: #9a493e; margin: 12px 0 0; min-height: 1.5em; }
     @media(max-width: 700px) { main { padding: 22px 16px; } .layout { grid-template-columns: 1fr; } h1 { margin-top: 32px; } .result { min-height: 220px; } .empty { padding-top: 30px; } }
   </style>
@@ -67,7 +70,7 @@
         <div class="section"><h3>图片类别</h3><p id="category" class="category"></p></div>
         <div class="section"><h3>内容与文字摘要</h3><p id="summary"></p></div>
         <div class="section"><h3>结构化标签</h3><div id="tags" class="tags"></div></div>
-        <div class="section"><h3>建议文件名</h3><div class="name"><p id="suggestion"></p><button id="copy" class="copy">复制</button></div></div>
+        <div class="section"><h3><label for="suggestion">建议文件名</label></h3><div class="name"><input id="suggestion" type="text" readonly aria-describedby="copy-help"><button id="copy" class="copy">复制</button></div><p id="copy-help" class="copy-help" role="status" aria-live="polite">点击文件名可全选，再使用手机的“复制”。</p></div>
       </div>
     </section>
   </div>
@@ -129,7 +132,8 @@ byId("analyze").onclick = async () => {
     const extension = file.name.match(/\.(jpe?g|png|webp|gif)$/i)?.[0] || "";
     byId("category").textContent = result.category;
     byId("summary").textContent = result.summary;
-    byId("suggestion").textContent = result.filename.replace(/\.(jpe?g|png|webp|gif)$/i, "") + extension;
+    byId("suggestion").value = result.filename.replace(/\.(jpe?g|png|webp|gif)$/i, "") + extension;
+    byId("copy-help").textContent = "点击文件名可全选，再使用手机的“复制”。";
     byId("tags").replaceChildren(...result.tags.map(tag => {
       const item = document.createElement("span");
       item.className = "tag";
@@ -146,13 +150,22 @@ byId("analyze").onclick = async () => {
     button.textContent = "开始分析";
   }
 };
+function selectFilename() {
+  const input = byId("suggestion");
+  input.focus();
+  input.select();
+  input.setSelectionRange(0, input.value.length);
+}
+byId("suggestion").onclick = selectFilename;
 byId("copy").onclick = async () => {
   try {
-    await navigator.clipboard.writeText(byId("suggestion").textContent);
+    await navigator.clipboard.writeText(byId("suggestion").value);
     byId("copy").textContent = "已复制";
+    byId("copy-help").textContent = "文件名已复制。";
     setTimeout(() => { byId("copy").textContent = "复制"; }, 1800);
   } catch {
-    byId("status").textContent = "复制失败，请手动选择文件名。";
+    selectFilename();
+    byId("copy-help").textContent = "无法自动复制。请点击文件名全选，再在手机弹出的菜单中选择“复制”。";
   }
 };
 </script>
